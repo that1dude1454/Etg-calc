@@ -1,0 +1,136 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EtG Calculator (Simple Mobile)</title>
+<link rel="manifest" href="etg_simple_pwa.webmanifest"><meta name="theme-color" content="#0b0f14"><link rel="apple-touch-icon" href="etg_simple_pwa_icons/icon-192.png">
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#0b0f14;color:#e7eef7}
+  .wrap{max-width:720px;margin:0 auto;padding:16px}
+  .card{background:#121820;border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 2px 24px rgba(0,0,0,.25)}
+  label{display:block;font-size:.9rem;color:#9fb3c8;margin-bottom:6px}
+  input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid #263242;background:#0f141b;color:#e7eef7;font-size:1rem;outline:none}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{display:inline-block;padding:12px 16px;border-radius:12px;background:#4da3ff;color:#001a33;text-align:center;font-weight:700;border:none;width:100%}
+  .pill{display:inline-block;padding:6px 10px;border-radius:999px;font-weight:700}
+  .pass{background:rgba(61,220,151,.15);color:#3ddc97;border:1px solid rgba(61,220,151,.35)}
+  .fail{background:rgba(255,107,107,.15);color:#ff6b6b;border:1px solid rgba(255,107,107,.35)}
+  .muted{color:#9fb3c8;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2>EtG Clearance Calculator</h2>
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>Total drinks</label>
+        <input id="drinks" type="number" min="0" max="40" step="1" value="5">
+      </div>
+      <div>
+        <label>EtG per drink (ng)</label>
+        <input id="etg" type="number" min="1000" max="20000" step="100" value="7500">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Half-life (hours)</label>
+        <input id="halfLife" type="number" min="1" max="6" step="0.1" value="3">
+      </div>
+      <div>
+        <label>BAC→0 delay (hours)</label>
+        <input id="delay" type="number" min="0" max="24" step="0.5" value="10">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Last drink time</label>
+        <input id="last" type="datetime-local">
+      </div>
+      <div>
+        <label>Test time</label>
+        <input id="test" type="datetime-local">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Cutoff (ng/mL)</label>
+        <input id="cutoff" type="number" min="50" max="1000" step="50" value="500">
+      </div>
+      <div style="align-self:end">
+        <button class="btn" id="go">Calculate</button>
+      </div>
+    </div>
+    <div class="muted" style="margin-top:8px">If the button does nothing, make sure both times are set.</div>
+  </div>
+
+  <div class="card" id="out" style="display:none">
+    <div class="muted">Hours last drink → test</div><div id="hrs">—</div>
+    <div class="muted">Decay hours (after BAC=0)</div><div id="decay">—</div>
+    <div class="muted">Half-lives</div><div id="hl">—</div>
+    <div class="muted">Start EtG (ng)</div><div id="start">—</div>
+    <div class="muted">Remaining EtG (ng/mL)</div><div id="remain">—</div>
+    <div class="muted">Low/High (5k / 10k)</div><div id="range">—</div>
+    <div class="muted">Result @ cutoff</div><div id="res"><span class="pill">—</span></div>
+  </div>
+</div>
+<script>
+function pad2(n){return String(n).padStart(2,'0');}
+function setDefaults(){
+  const now = new Date();
+  const rounded = new Date(Math.round(now.getTime()/(15*60*1000))*(15*60*1000));
+  const future = new Date(rounded.getTime()+36*60*60*1000);
+  const toVal = (d)=> `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  document.getElementById('last').value = toVal(rounded);
+  document.getElementById('test').value = toVal(future);
+}
+function calc(){
+  const lastVal = document.getElementById('last').value;
+  const testVal = document.getElementById('test').value;
+  if(!lastVal || !testVal){ alert('Please set both times.'); return; }
+  const drinks = parseFloat(document.getElementById('drinks').value||0);
+  const etg = parseFloat(document.getElementById('etg').value||0);
+  const halfLife = parseFloat(document.getElementById('halfLife').value||3);
+  const delay = parseFloat(document.getElementById('delay').value||10);
+  const cutoff = parseFloat(document.getElementById('cutoff').value||500);
+  const last = new Date(lastVal);
+  const test = new Date(testVal);
+  const hours = (test-last)/(1000*60*60);
+  const decay = Math.max(0, hours - delay);
+  const halfLives = halfLife>0 ? decay/halfLife : 0;
+  const start = drinks*etg;
+  const remain = start * Math.pow(0.5, halfLives);
+  const low = drinks*5000 * Math.pow(0.5, halfLives);
+  const high = drinks*10000 * Math.pow(0.5, halfLives);
+  // Update
+  const fmt=(x)=> isFinite(x)? (Math.round(x*100)/100).toLocaleString() : '—';
+  document.getElementById('hrs').textContent = fmt(hours) + ' h';
+  document.getElementById('decay').textContent = fmt(decay) + ' h';
+  document.getElementById('hl').textContent = fmt(halfLives);
+  document.getElementById('start').textContent = fmt(start);
+  document.getElementById('remain').textContent = fmt(remain);
+  document.getElementById('range').textContent = fmt(low) + ' / ' + fmt(high);
+  const res = document.getElementById('res');
+  res.innerHTML='';
+  const pill=document.createElement('span');
+  pill.className='pill ' + (remain < cutoff ? 'pass':'fail');
+  pill.textContent = remain < cutoff ? 'PASS' : 'POSSIBLE POSITIVE';
+  res.appendChild(pill);
+  document.getElementById('out').style.display='block';
+}
+document.getElementById('go').addEventListener('click', calc);
+setDefaults();
+</script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./etg_simple_pwa_sw.js');
+  });
+}
+</script>
+
+</body>
+</html>
